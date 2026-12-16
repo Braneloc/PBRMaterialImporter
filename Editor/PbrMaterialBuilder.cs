@@ -14,6 +14,12 @@ namespace ExoLabs.PBRMaterialImporter
         const string hdrpShaderName = "HDRP/Lit";
         const string urpShaderName = "Universal Render Pipeline/Lit";
 
+#if UNITY_7000_0_OR_NEWER
+        const MaterialGlobalIlluminationFlags realtimeEmissionFlag = MaterialGlobalIlluminationFlags.RealtimeIndirectEmission;
+#else
+        const MaterialGlobalIlluminationFlags realtimeEmissionFlag = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+#endif
+
         internal static MaterialImportResult Build(DetectedTextureSet set, MaterialImportSettings settings)
         {
             if (set == null)
@@ -232,7 +238,7 @@ namespace ExoLabs.PBRMaterialImporter
             SetFloat(material, "_UseEmissiveIntensity", 0f);
             material.globalIlluminationFlags = emission == null
                 ? MaterialGlobalIlluminationFlags.EmissiveIsBlack
-                : MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                : realtimeEmissionFlag;
 
             SurfaceMode surface = ResolveSurfaceMode(set, ignoredEntries);
             bool transparent = surface == SurfaceMode.Transparent;
@@ -303,7 +309,7 @@ namespace ExoLabs.PBRMaterialImporter
             SetKeyword(material, "_EMISSION", emission != null);
             material.globalIlluminationFlags = emission == null
                 ? MaterialGlobalIlluminationFlags.EmissiveIsBlack
-                : MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                : realtimeEmissionFlag;
 
             if (height != null)
                 result.Warnings.Add("URP/Lit has no built-in height input, so the height map was left unassigned.");
@@ -355,11 +361,25 @@ namespace ExoLabs.PBRMaterialImporter
                 : set.SurfaceMode;
         }
 
+        static Type FindLoadedPipelineType(string typeName)
+        {
+#if UNITY_6000_4_OR_NEWER
+            var assemblies = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
+#else
+            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+#endif
+            foreach (Assembly assembly in assemblies)
+            {
+                Type type = assembly.GetType(typeName, false);
+                if (type != null)
+                    return type;
+            }
+            return null;
+        }
+
         static void InvokeHdrpMaterialMethod(string methodName, params object[] arguments)
         {
-            Type hdMaterial = AppDomain.CurrentDomain.GetAssemblies()
-                .Select(assembly => assembly.GetType("UnityEngine.Rendering.HighDefinition.HDMaterial", false))
-                .FirstOrDefault(type => type != null);
+            Type hdMaterial = FindLoadedPipelineType("UnityEngine.Rendering.HighDefinition.HDMaterial");
             if (hdMaterial == null)
                 return;
 
@@ -370,9 +390,7 @@ namespace ExoLabs.PBRMaterialImporter
 
         static void InvokePipelineEditorMethod(string typeName, string methodName, params object[] arguments)
         {
-            Type type = AppDomain.CurrentDomain.GetAssemblies()
-                .Select(assembly => assembly.GetType(typeName, false))
-                .FirstOrDefault(candidate => candidate != null);
+            Type type = FindLoadedPipelineType(typeName);
             if (type == null)
                 return;
 
