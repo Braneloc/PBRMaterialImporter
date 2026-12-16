@@ -96,6 +96,9 @@ namespace ExoLabs.PBRMaterialImporter.Tests
         [Test]
         public void BuilderCreatesAnHdrpLitMaterialAndPackedMask()
         {
+            if (Shader.Find("HDRP/Lit") == null)
+                Assert.Ignore("HDRP is not installed in this validation project.");
+
             Texture2D baseColor = CreateTexture("Fabric_BaseColor.png", Solid(new Color32(170, 100, 50, 255)));
             Texture2D roughness = CreateTexture("Fabric_Roughness.png", Solid(new Color32(64, 64, 64, 255)));
             DetectedTextureSet set = new DetectedTextureSet("test", "Fabric");
@@ -123,6 +126,9 @@ namespace ExoLabs.PBRMaterialImporter.Tests
         [Test]
         public void MeshyProjectSampleBuildsAsOneCompleteMaterialWhenAvailable()
         {
+            if (Shader.Find("HDRP/Lit") == null)
+                Assert.Ignore("HDRP is not installed in this validation project.");
+
             if (!AssetDatabase.IsValidFolder(meshySampleFolder))
                 Assert.Ignore("The optional Meshy acceptance fixture is not present in this project.");
 
@@ -190,6 +196,27 @@ namespace ExoLabs.PBRMaterialImporter.Tests
             Assert.That(pixel.g, Is.EqualTo(220));
             Assert.That(pixel.a, Is.EqualTo(191));
         }
+
+        [Test]
+        public void UrpEmissiveMapRetainsItsRealtimeIndirectEmissionFlag()
+        {
+            if (Shader.Find("Universal Render Pipeline/Lit") == null)
+                Assert.Ignore("URP is not installed in this validation project.");
+
+            Texture2D emission = CreateTexture("Indicator_Emission.png", Solid(new Color32(255, 80, 30, 255)));
+            DetectedTextureSet set = new DetectedTextureSet("test", "Indicator");
+            set.Textures.Add(CreateEntry(emission, TextureSemantic.Emission));
+
+            MaterialImportResult result = PbrMaterialBuilder.Build(set, Settings(RenderPipelineTarget.Universal));
+#if UNITY_7000_0_OR_NEWER
+            const MaterialGlobalIlluminationFlags realtimeFlag = MaterialGlobalIlluminationFlags.RealtimeIndirectEmission;
+#else
+            const MaterialGlobalIlluminationFlags realtimeFlag = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+#endif
+            Assert.That(result.Material.GetTexture("_EmissionMap"), Is.EqualTo(emission));
+            Assert.That(result.Material.globalIlluminationFlags & realtimeFlag, Is.EqualTo(realtimeFlag));
+        }
+
 
         [Test]
         public void UrpSpecularWorkflowPacksSpecularRgbAndSmoothnessAlpha()
